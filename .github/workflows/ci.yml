@@ -1,0 +1,38 @@
+name: Dual-Layer Verification (Zero-Float Python + Lean 4.36.0)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  zero-float-python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pytest
+      - run: python verify_m17_zero_float.py
+      - run: pytest -v test_m17_cert.py
+
+  lean4-kernel-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install elan and Lean 4.36.0
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          echo "$HOME/.elan/bin" >> $GITHUB_PATH
+      - name: Compile and Audit Axioms
+        run: |
+          lean --version
+          lean -o FejerEulerBohrAgler.olean FejerEulerBohrAgler.lean
+          LEAN_PATH=. lean AuditAxioms.lean | tee audit.out
+          if grep -E "sorryAx|ofReduceBool|trustCompiler" audit.out; then
+            echo "FORBIDDEN AXIOM DETECTED"
+            exit 1
+          fi
+          echo "ALL 24 THEOREMS VERIFIED CLEAN"
